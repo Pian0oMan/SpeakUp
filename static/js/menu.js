@@ -72,6 +72,7 @@ function updateTalkPanel() {
 }
 
 el("talkStartBtn").onclick = () => {
+  if (!okToLeaveCall(talkMode === "room" ? "join a voice room" : "find a new partner")) return;
   if (talkMode === "room") socket.emit("join_random_room", { token, language: profile.learning });
   else findPartner();
 };

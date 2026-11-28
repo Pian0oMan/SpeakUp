@@ -147,8 +147,12 @@ def send_room_message(sid, text, voice=False, language=None):
     if not room or not text.strip():
         return
     person = room["members"][sid]
-    msg = {"from": sid, "name": person["name"], "text": text, "voice": voice,
+    msg = {"from": sid, "name": person["name"], "text": text,
            "language": language or detect_language(text, person)}
+    if voice:  # spoken (a finished live caption): it goes to everyone's live transcript, not the chat
+        socketio.emit("room_transcript", msg, to=f"room:{room['id']}", skip_sid=sid)
+        award_message_xp(person)
+        return
     room["history"].append(msg)
     del room["history"][:-50]  # keep only the last 50 messages
     socketio.emit("room_message", msg, to=f"room:{room['id']}")

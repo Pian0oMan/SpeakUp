@@ -215,6 +215,7 @@ function updateMyButtons() {
   el("camBtn").innerHTML = icon(camTrack ? "camera" : "cameraOff");
   el("localVideo").srcObject = camTrack ? new MediaStream([camTrack]) : null;
   el("localVideo").hidden = !camTrack;
+  if (typeof updateCallPill === "function") updateCallPill(); // its mic button too
 }
 
 // Show my partner's video, or their avatar + a status line when their camera is off
@@ -241,23 +242,152 @@ const SPEECH_LOCALES = {
 let recognizer = null;       // the speech recognizer while it's running
 let captionsWanted = false;  // should captions be running? (= my mic is on)
 let lastCaptionSent = 0;
-let warnedNoCaptions = false;
 
+// ---------- THE LIVE TRANSCRIPT ----------
+// A panel at the bottom of the call (1-on-1 and voice rooms): every finished sentence
+// becomes a line with the speaker's name ("Yuki: ..."), and words still being said show
+// as a faded line. Spoken words go here and typed ones go to the chat, so the two never mix.
+// The status line says what's going on: listening, mic off, or what went wrong.
+const transcripts = {
+  chat: { box: "transcript", lines: "transcriptLines", status: "transcriptStatus",
+          options: "speakSwitch", select: "speakLang", cc: "ccBtn", done: [], live: {} },
+  room: { box: "roomTranscript", lines: "roomTranscriptLines", status: "roomTranscriptStatus",
+          options: "roomSpeakSwitch", select: "roomSpeakLang", cc: "roomCcBtn", done: [], live: {} },
+};
+const MAX_TRANSCRIPT_LINES = 60;
+
+// The transcript of the conversation I'm in right now
+function currentTranscript() {
+  return currentRoom ? transcripts.room : transcripts.chat;
+}
+
+// A finished sentence. who = "me", "partner" (1-on-1) or the speaker's connection id (rooms)
+function addTranscriptLine(t, who, name, text, language, mine) {
+  dropLiveLine(t, who);
+  t.done.push({ name, text, language, mine });
+  t.done.splice(0, t.done.length - MAX_TRANSCRIPT_LINES);
+  drawTranscript(t);
+}
+
+// Words that are still being said (gone after 4 seconds of quiet, or when the sentence ends)
+function setLiveLine(t, who, name, text, language, mine) {
+  dropLiveLine(t, who);
+  if (text) {
+    t.live[who] = { name, text, language, mine, timer: setTimeout(() => {
+      dropLiveLine(t, who);
+      drawTranscript(t);
+    }, 4000) };
+  }
+  drawTranscript(t);
+}
+
+function dropLiveLine(t, who) {
+  if (t.live[who]) clearTimeout(t.live[who].timer);
+  delete t.live[who];
+}
+
+function clearTranscript(t) {
+  Object.keys(t.live).forEach(who => dropLiveLine(t, who));
+  t.done = [];
+  drawTranscript(t);
+  setTranscriptStatus(t);
+}
+
+function drawTranscript(t) {
+  const box = el(t.lines);
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.innerHTML = "";
+  const lines = [...t.done, ...Object.values(t.live).map(line => ({ ...line, live: true }))];
+  if (!lines.length) {
+    box.innerHTML = `<p class="transcript-empty">What you say out loud shows up here, with names. Hover any word to translate it.</p>`;
+    return;
+  }
+  lines.forEach(line => {
+    const div = document.createElement("div");
+    div.className = "transcript-line" + (line.mine ? " mine" : "") + (line.live ? " live" : "");
+    const name = document.createElement("span");
+    name.className = "transcript-name";
+    name.textContent = line.name;
+    const words = document.createElement("span");
+    appendWords(words, line.text, line.language); // hover popup + deck highlights
+    div.append(name, words);
+    box.appendChild(div);
+  });
+  if (nearBottom) box.scrollTop = box.scrollHeight; // follow along, unless I scrolled up to read
+}
+
+// The status line: state = "off" | "listening" | "hearing" | "problem"
+let captionState = { state: "off", text: "" };
+function setTranscriptStatus(t, state = captionState.state, text = captionState.text) {
+  captionState = { state, text };
+  const language = el(t.select).value;
+  const status = el(t.status);
+  status.className = "transcript-status " + state;
+  status.textContent = text || {
+    off: "Mic off. Turn it on and your words appear here.",
+    listening: `Listening for ${language}... start talking`,
+    hearing: `Listening for ${language}`,
+    problem: "",
+  }[state];
+}
+
+// "I'm speaking [Japanese] [English]": buttons for the hidden <select> (other code reads its value)
+function renderSpeakSwitch(t) {
+  const select = el(t.select);
+  const box = el(t.options);
+  box.innerHTML = "";
+  [...select.options].forEach(option => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = option.value;
+    button.className = option.value === select.value ? "active" : "";
+    button.onclick = () => {
+      if (select.value === option.value) return;
+      select.value = option.value;
+      select.dispatchEvent(new Event("change")); // restarts the recognizer in the new language
+      renderSpeakSwitch(t);
+      setTranscriptStatus(t, recognizer ? "listening" : captionState.state, "");
+    };
+    box.appendChild(button);
+  });
+}
+
+// CC: hide / show the transcript (remembered in this browser)
+function setTranscriptOpen(open) {
+  Object.values(transcripts).forEach(t => {
+    el(t.box).hidden = !open;
+    el(t.cc).classList.toggle("dim", !open);
+  });
+  try { localStorage.setItem("transcriptOpen", open ? "yes" : "no"); } catch {}
+}
+el("ccBtn").onclick = el("roomCcBtn").onclick = () => setTranscriptOpen(el(transcripts.chat.box).hidden);
+try {
+  setTranscriptOpen(localStorage.getItem("transcriptOpen") !== "no");
+} catch {
+  setTranscriptOpen(true);
+}
+Object.values(transcripts).forEach(t => drawTranscript(t));
+
+
+// ---------- SPEECH RECOGNITION (my mic -> text) ----------
+// Note: browsers can't detect the language by themselves: the recognizer has to be told
+// which one to listen for. It starts with the language I'm learning, and "I'm speaking"
+// switches it with one click.
 function startCaptions() {
+  const t = currentTranscript();
   if (!SpeechRecognition) {
-    if (!warnedNoCaptions) notice("Live captions work in Chrome and Edge.");
-    warnedNoCaptions = true;
+    setTranscriptStatus(t, "problem", "Live transcripts work in Chrome and Edge. Your voice still works here.");
     return;
   }
   captionsWanted = true;
   if (recognizer) return; // already running
 
-  // Which "Speaking" picker counts: the room's one, or the 1-on-1 call's one
-  const language = el(currentRoom ? "roomSpeakLang" : "speakLang").value;
+  const language = el(t.select).value;
   recognizer = new SpeechRecognition();
   recognizer.lang = SPEECH_LOCALES[language];
   recognizer.continuous = true;      // keep listening, don't stop after one sentence
   recognizer.interimResults = true;  // give me words WHILE I'm still talking
+  if (captionState.state !== "hearing") setTranscriptStatus(t, "listening", "");
 
   recognizer.onresult = event => {
     let unfinished = "";
@@ -265,7 +395,9 @@ function startCaptions() {
       const text = event.results[i][0].transcript.trim();
       if (!text) continue;
       if (event.results[i].isFinal) {
-        // A finished sentence: my partner sees it, and it goes into the chat
+        // A finished sentence: it's in MY transcript right away, and the server
+        // passes it to everyone else's
+        addTranscriptLine(currentTranscript(), "me", "You", text, language, true);
         socket.emit("caption", { text, final: true, language });
       } else {
         unfinished += text + " ";
@@ -277,27 +409,29 @@ function startCaptions() {
       lastCaptionSent = Date.now();
       socket.emit("caption", { text: unfinished, final: false, language });
     }
-    showMyCaption(unfinished, language); // so I can see it's working
+    setLiveLine(currentTranscript(), "me", "You", unfinished, language, true);
+    if (captionState.state !== "hearing") setTranscriptStatus(currentTranscript(), "hearing", "");
   };
 
   // Chrome stops listening after a few seconds of silence: just start again
   recognizer.onend = () => {
     recognizer = null;
-    showMyCaption("", language);
+    setLiveLine(currentTranscript(), "me", "You", "", language, true);
     if (captionsWanted) setTimeout(startCaptions, 300);
   };
   recognizer.onerror = event => {
-    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+    const problems = {
+      "not-allowed": "The transcript needs microphone permission (click the lock in the address bar).",
+      "service-not-allowed": "This browser blocks speech recognition. Try Chrome or Edge.",
+      "audio-capture": "Couldn't use your microphone for the transcript (another app may be using it).",
+      "network": "Couldn't reach the speech service.",
+      "language-not-supported": `This browser can't transcribe ${language}.`,
+    };
+    if (problems[event.error]) {
       captionsWanted = false;
-      notice("Live captions need microphone permission.");
-    } else if (event.error === "audio-capture" || event.error === "network") {
-      // Mic busy (e.g. another app or tab uses it), or the speech service can't be reached:
-      // say so once, instead of failing silently and retrying forever
-      captionsWanted = false;
-      notice(event.error === "network"
-        ? "Live captions couldn't connect to the speech service. Your voice still works."
-        : "Live captions couldn't use your microphone (another app may be using it). Your voice still works.");
+      setTranscriptStatus(currentTranscript(), "problem", problems[event.error] + " Your voice still works.");
     }
+    // "no-speech" (silence) and "aborted" (I switched language) are normal: it just restarts
   };
   recognizer.start();
 }
@@ -305,31 +439,19 @@ function startCaptions() {
 function stopCaptions() {
   captionsWanted = false;
   if (recognizer) recognizer.stop();
+  Object.values(transcripts).forEach(t => setTranscriptStatus(t, "off", ""));
 }
 
-// Switching the "Speaking" language: restart the recognizer with the new language
+// Switching "I'm speaking": restart the recognizer with the new language
 el("speakLang").onchange = el("roomSpeakLang").onchange = () => {
   if (recognizer) recognizer.stop(); // onend starts it again, with the new language
 };
 
-// Show a caption, word by word, so words can be hovered for a translation
-function showCaption(box, text, language) {
-  if (!box) return;
-  box.innerHTML = "";
-  box.hidden = !text;
-  if (text) appendWords(box, text, language);
-}
-
-// What I'm saying: over the video in a 1-on-1 call, or in the room's subtitle bar
-function showMyCaption(text, language) {
-  if (currentRoom) setRoomCaption(socket.id, "You", text, language, true);
-  else showCaption(el("myCaption"), text, language);
-}
-
-// My partner is talking: show their words, then hide them after 4 seconds of quiet
-let captionTimer;
+// My partner is talking (1-on-1): their words in progress...
 socket.on("caption", caption => {
-  showCaption(el("partnerCaption"), caption.text, caption.language);
-  clearTimeout(captionTimer);
-  captionTimer = setTimeout(() => showCaption(el("partnerCaption"), "", null), 4000);
+  setLiveLine(transcripts.chat, "partner", partnerName || "Partner", caption.text, caption.language, false);
+});
+// ...and their finished sentences
+socket.on("transcript_line", line => {
+  addTranscriptLine(transcripts.chat, "partner", line.name, line.text, line.language, false);
 });

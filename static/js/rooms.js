@@ -100,7 +100,10 @@ function renderRoomList() {
     const full = room.count >= room.max_size;
     join.textContent = full ? "Full" : "Join";
     join.disabled = full;
-    join.onclick = () => socket.emit("join_room", { token, room_id: room.id });
+    join.onclick = () => {
+      if (currentRoom && currentRoom.id === room.id) return backToCall(); // I'm already in it
+      if (okToLeaveCall(`join ${room.name}`)) socket.emit("join_room", { token, room_id: room.id });
+    };
     bottom.append(people, join);
     card.append(name, meta, bottom);
     box.appendChild(card);
@@ -127,7 +130,7 @@ socket.on("room_error", message => {
 socket.on("room_joined", data => {
   if (el("createRoomDialog").open) el("createRoomDialog").close(); // I made this room
   closeRoomPeers();
-  clearRoomCaptions();
+  clearTranscript(transcripts.room);
   hangUp(); // just in case I was in a 1-on-1 call
   inChat = false; // (joining a room ends it on the server too)
   currentRoom = data.room;
@@ -135,11 +138,12 @@ socket.on("room_joined", data => {
   data.members.forEach(member => (roomMembers[member.sid] = { ...member, mic: false, caption: "" }));
   roomMessages = data.history;
 
-  // "Speaking" choices for captions: the room's language, plus my two languages
+  // "I'm speaking" choices for the transcript: the room's language, plus my two languages
   const speak = el("roomSpeakLang");
   speak.innerHTML = "";
   [...new Set([currentRoom.language, profile.learning, profile.native])]
     .forEach(lang => speak.add(new Option(lang, lang)));
+  renderSpeakSwitch(transcripts.room);
 
   el("roomInfo").textContent = `${currentRoom.name} · ${currentRoom.language}`;
   showScreen("roomScreen");
@@ -177,58 +181,25 @@ socket.on("room_media", ({ sid, mic }) => {
   renderMembers();
 });
 
-// LIVE CAPTIONS in a room: a subtitle bar at the bottom of the stage, like in a
-// 1-on-1 call, with one line per person talking ("Yuki: こんにちは..."), and the
-// speaker's tile glows. Every word can be hovered for a translation.
-let roomCaptionLines = {}; // sid -> { name, text, language, mine, timer }
-
-function setRoomCaption(sid, name, text, language, mine) {
-  const old = roomCaptionLines[sid];
-  if (old) clearTimeout(old.timer);
-  if (text) {
-    roomCaptionLines[sid] = {
-      name, text, language, mine,
-      // 4 seconds of quiet: the line disappears
-      timer: setTimeout(() => setRoomCaption(sid, name, "", language, mine), 4000),
-    };
-  } else {
-    delete roomCaptionLines[sid];
-  }
-  drawRoomCaptions();
-}
-
-function drawRoomCaptions() {
-  const box = el("roomCaptions");
-  box.innerHTML = "";
-  Object.values(roomCaptionLines).forEach(line => {
-    const div = document.createElement("div");
-    div.className = "caption" + (line.mine ? " mine" : "");
-    const who = document.createElement("span");
-    who.className = "caption-name";
-    who.textContent = line.name + ": ";
-    div.appendChild(who);
-    appendWords(div, line.text, line.language);
-    box.appendChild(div);
-  });
-}
-
-function clearRoomCaptions() {
-  Object.values(roomCaptionLines).forEach(line => clearTimeout(line.timer));
-  roomCaptionLines = {};
-  drawRoomCaptions();
-}
-
-// Someone else in the room is talking
+// LIVE TRANSCRIPT in a room: what people say, one line per sentence with their name
+// (see the transcript in call.js). Words in progress show as a faded line.
 socket.on("room_caption", ({ sid, text, language }) => {
   const member = roomMembers[sid];
   if (member && isBlocked(member.user_id)) return;
-  setRoomCaption(sid, member ? member.name : "Someone", text, language, false);
+  setLiveLine(transcripts.room, sid, member ? member.name : "Someone", text, language, false);
+});
+
+// Someone finished a sentence
+socket.on("room_transcript", msg => {
+  const member = roomMembers[msg.from];
+  if (member && isBlocked(member.user_id)) return;
+  addTranscriptLine(transcripts.room, msg.from, msg.name, msg.text, msg.language, false);
 });
 
 function leaveRoom() {
   socket.emit("leave_room");
   closeRoomPeers();
-  clearRoomCaptions();
+  clearTranscript(transcripts.room);
   stopMyMedia(); // mic off
   currentRoom = null;
   roomMembers = {};
@@ -367,6 +338,7 @@ function sizeTiles(box, count) {
 // --- The side chat ---
 socket.on("room_message", msg => {
   if (msg.from === socket.id) noteSentMessage(); // for the recap
+  noteCallMessage(msg.from === socket.id);       // "2 new" on the call bar, if I'm on another page
   roomMessages.push(msg);
   renderRoomMessages();
 });
@@ -398,7 +370,6 @@ function renderRoomMessages() {
       const mine = msg.from === socket.id;
       div.className = "message" + (mine ? " me" : "");
       if (!mine) addLine(div, "sender-name", msg.name); // group chat: show who wrote it
-      if (msg.voice) addLine(div, "voice-label", "Spoken");
       appendWords(div, msg.text, msg.language); // hover popup + deck highlights work here too
     }
     box.appendChild(div);

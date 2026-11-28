@@ -35,6 +35,8 @@
   }
   .sidebar-top { display: none; }  /* no logo or theme button in the tab bar (the theme is on the Profile page) */
   .invite-card { left: 12px; right: 12px; bottom: 84px; width: auto; }  /* above the tab bar */
+  .call-pill { left: 12px; right: 12px; bottom: 84px; }  /* above the tab bar too */
+  .call-pill-text { flex: 1; max-width: none; }
   .progress-box { display: none; }  /* the home page "Today" card shows it on phones */
   .study-card { min-height: 320px; padding: 36px 20px; }
   .study-buttons button { min-width: 0; flex: 1; padding: 12px 10px; font-size: 16px; }
@@ -86,8 +88,9 @@
   .side { border-left: none; }
   .row { flex-direction: column; }
   #localVideo { width: 30%; min-width: 90px; }
-  .caption { font-size: 16px; max-width: 100%; }
-  .speak-label { font-size: 12px; }
+  .transcript { bottom: 76px; padding: 8px 10px; }
+  .transcript-lines { font-size: 15px; max-height: 14vh; }
+  .room-stage .transcript-lines { max-height: 10vh; }
   .deck-list li { grid-template-columns: auto 1fr auto auto; }
   .deck-list li .card-translation { grid-column: 2 / -1; grid-row: 2; }
 }

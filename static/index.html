@@ -674,7 +674,13 @@
   <!-- ===== CHAT + VIDEO ===== -->
   <section id="chatScreen" class="screen" hidden>
     <div class="topbar">
-      <button id="menuBtn" class="ghost"><span data-icon="menu"></span> Menu</button>
+      <!-- MENU: every page of the app (the call keeps going), and "Leave call" -->
+      <div class="call-menu">
+        <button id="menuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">
+          <span data-icon="menu"></span> Menu <span class="caret">▾</span>
+        </button>
+        <div id="callMenu" class="call-menu-list" hidden></div>
+      </div>
       <span id="partnerInfo"></span>
       <button id="addPartnerBtn" class="ghost small">+ Add friend</button>
       <button id="reportPartnerBtn" class="ghost small" title="Report or block"><span data-icon="flag"></span></button>
@@ -691,18 +697,24 @@
       </div>
       <!-- My own camera, small in the corner. "muted" so I don't hear myself. -->
       <video id="localVideo" autoplay playsinline muted hidden></video>
-      <!-- LIVE CAPTIONS: what my partner is saying right now (hover words to translate) -->
-      <div class="captions">
-        <div id="partnerCaption" class="caption" hidden></div>
-        <div id="myCaption" class="caption mine" hidden></div>
+      <!-- LIVE TRANSCRIPT: what everyone says, line by line, with names (hover words to
+           translate). Spoken words go HERE; the chat on the right is only for typing.
+           Speech recognition listens for one language at a time: "I'm speaking" picks it. -->
+      <div id="transcript" class="transcript">
+        <div class="transcript-head">
+          <span id="transcriptStatus" class="transcript-status"></span>
+          <div class="speak-switch">
+            <span>I'm speaking</span>
+            <div id="speakSwitch" class="speak-options"></div>
+            <select id="speakLang" hidden></select>
+          </div>
+        </div>
+        <div id="transcriptLines" class="transcript-lines"></div>
       </div>
       <div class="call-controls">
         <button id="micBtn" class="round off" title="Microphone"></button>
         <button id="camBtn" class="round off" title="Camera"></button>
-        <!-- Live captions need to know which language you're speaking -->
-        <label class="speak-label" title="The language you're speaking, for live captions">
-          Speaking <select id="speakLang"></select>
-        </label>
+        <button id="ccBtn" class="round cc-btn" title="Show / hide the live transcript">CC</button>
       </div>
     </div>
 
@@ -727,10 +739,28 @@
     </div>
   </section>
 
+  <!-- THE CALL BAR: on the other pages while I'm still in a call (callmenu.js) -->
+  <div id="callPill" class="call-pill" hidden>
+    <span class="call-pill-dot"></span>
+    <button id="callPillText" class="call-pill-text" title="Back to the call"></button>
+    <span id="callPillUnread" class="call-pill-unread" hidden></span>
+    <button id="callPillMic" class="call-pill-mic"></button>
+    <button id="callPillBack" class="primary small">Back to call</button>
+    <button id="callPillLeave" class="call-pill-leave" title="Leave the call"><span data-icon="hangUp"></span></button>
+  </div>
+
   <!-- ===== INSIDE A VOICE ROOM ===== -->
   <section id="roomScreen" class="screen" hidden>
     <div class="topbar">
-      <span id="roomInfo" class="room-info"></span>
+      <div class="topbar-left">
+        <div class="call-menu">
+          <button id="roomMenuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">
+            <span data-icon="menu"></span> Menu <span class="caret">▾</span>
+          </button>
+          <div id="roomMenu" class="call-menu-list" hidden></div>
+        </div>
+        <span id="roomInfo" class="room-info"></span>
+      </div>
       <div class="head-buttons">
         <span id="roomCount" class="room-count"></span>
         <button id="inviteFriendsBtn" class="primary small"><span data-icon="friends"></span> Invite friends</button>
@@ -740,13 +770,23 @@
     <!-- LEFT: everyone in the room. You join muted. -->
     <div class="stage room-stage">
       <div id="roomMembers" class="room-members"></div>
-      <!-- LIVE CAPTIONS: subtitles of what people are saying, like in a 1-on-1 call -->
-      <div id="roomCaptions" class="captions"></div>
+      <!-- LIVE TRANSCRIPT: what everyone says, line by line, with names (hover words to
+           translate). Spoken words go HERE; the chat on the right is only for typing.
+           Speech recognition listens for one language at a time: "I'm speaking" picks it. -->
+      <div id="roomTranscript" class="transcript">
+        <div class="transcript-head">
+          <span id="roomTranscriptStatus" class="transcript-status"></span>
+          <div class="speak-switch">
+            <span>I'm speaking</span>
+            <div id="roomSpeakSwitch" class="speak-options"></div>
+            <select id="roomSpeakLang" hidden></select>
+          </div>
+        </div>
+        <div id="roomTranscriptLines" class="transcript-lines"></div>
+      </div>
       <div class="call-controls">
         <button id="roomMicBtn" class="round off" title="Microphone"></button>
-        <label class="speak-label" title="The language you're speaking, for live captions">
-          Speaking <select id="roomSpeakLang"></select>
-        </label>
+        <button id="roomCcBtn" class="round cc-btn" title="Show / hide the live transcript">CC</button>
         <!-- Easy to find: red, right next to the mic (like Discord's disconnect button) -->
         <button id="leaveRoomBtn" class="leave-btn"><span data-icon="hangUp"></span> Leave</button>
       </div>
@@ -1020,6 +1060,7 @@
   <script src="/static/js/landing.js"></script>  <!-- the flashcard demo on the landing page -->
   <script src="/static/js/recap.js"></script>    <!-- the recap after a conversation -->
   <script src="/static/js/safety.js"></script>   <!-- reporting and blocking people -->
+  <script src="/static/js/callmenu.js"></script> <!-- the call's Menu, the call bar on other pages -->
   <script src="/static/js/drawing.js"></script>  <!-- drawing messages and decks -->
   <script src="/static/js/main.js"></script>     <!-- starts everything -->
 </body>

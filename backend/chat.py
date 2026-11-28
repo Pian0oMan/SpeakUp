@@ -325,7 +325,8 @@ def handle_chat_message(text):
 
 def send_chat_message(sid, text, voice=False, language=None):
     """Send a message from sid to their partner (and back to them).
-    voice=True means it was spoken in the call (a finished live caption)."""
+    voice=True means it was spoken in the call (a finished live caption): it goes to my
+    partner's live transcript instead of the chat (my own browser already shows it)."""
     partner = partners.get(sid)
     if not partner or not text.strip():
         return  # not in a chat, nobody to send to
@@ -354,7 +355,10 @@ def send_chat_message(sid, text, voice=False, language=None):
     # it, and it makes single-word translations much more accurate.
     # (For speech we already know: it's the language the speech recognizer listened for.)
     language = language or detect_language(text, me, context)
-    for person in (me, partner):
+    if voice:
+        socketio.emit("transcript_line", {"from": sid, "name": me["name"], "text": text,
+                                          "language": language}, to=partner["sid"])
+    for person in (me, partner) if not voice else ():
         socketio.emit("chat_message", {
             "from": sid,
             "text": text,

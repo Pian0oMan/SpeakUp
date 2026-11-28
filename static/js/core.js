@@ -197,6 +197,7 @@ window.addEventListener("pageshow", event => {
 // Every screen is a <section class="screen">. Show one, hide the rest.
 function showScreen(id) {
   document.querySelectorAll(".screen").forEach(screen => (screen.hidden = screen.id !== id));
+  if (typeof updateCallPill === "function") updateCallPill(); // the call bar (callmenu.js)
 }
 
 // Talk to OUR server (Flask), always including the login token

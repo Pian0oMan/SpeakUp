@@ -29,6 +29,7 @@ socket.on("online", () => {
 // "Call" (for online friends): ask them to start a 1-on-1 chat + call with me
 function callButton(userId, name) {
   return smallButton("Call", () => {
+    if (!okToLeaveCall(`call ${name}`)) return;
     socket.emit("invite", { to: userId, kind: "call" });
     showToast(`Calling ${name}...`);
   }, "primary small");

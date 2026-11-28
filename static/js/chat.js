@@ -3,7 +3,6 @@
 // ---------- MATCHING ----------
 // (The home page's Start button is in menu.js: it does Quick Match OR a voice room)
 el("nextBtn").onclick = findPartner;    // leave this partner and find a new one
-el("menuBtn").onclick = leaveChat;
 el("cancelSearchBtn").onclick = leaveChat;
 
 function findPartner() {
@@ -93,13 +92,14 @@ socket.on("matched", partner => {
   el("partnerInfo").replaceChildren(partner.name + " ", languageTag(partner.native, partner.learning));
   if (partner.fluency) el("partnerInfo").append(" ", fluencyTag(partner.fluency));
   el("partnerAvatar").textContent = partner.name[0].toUpperCase();
-  // "Speaking" choices for live captions: the language I'm learning (default) or my own
+  // "I'm speaking" choices for the live transcript: the language I'm learning (default) or my own
   const speakLang = el("speakLang");
   const current = speakLang.value;
   speakLang.innerHTML = "";
   [profile.learning, profile.native].forEach(lang => speakLang.add(new Option(lang, lang)));
   if (current === profile.native) speakLang.value = current; // keep my choice between matches
-  showCaption(el("partnerCaption"), "", null);
+  clearTranscript(transcripts.chat);
+  renderSpeakSwitch(transcripts.chat);
   showScreen("chatScreen");
   render();
   startSession(`with ${partner.name}`); // for the recap at the end
@@ -115,6 +115,15 @@ socket.on("matched", partner => {
 socket.on("partner_left", () => {
   if (!inChat) return; // e.g. I already left this chat myself
   inChat = false;
+  if (!callScreenShowing()) {
+    // I was on another page: tell me, and end my side of the call there
+    showToast(`${partnerName} left the call`);
+    stopMyMedia();
+    hangUp();
+    updateCallPill();
+    endSession(); // the recap
+    return;
+  }
   addSystemMessage("Your partner left. Click Next to find someone new.");
   nextIcebreakerAt = 0; // no more questions in this chat
   hangUp();
@@ -160,6 +169,7 @@ socket.on("connect", () => {
 // A new chat message (from me or my partner), with its translation
 socket.on("chat_message", msg => {
   if (msg.from === socket.id) noteSentMessage(); // for the recap
+  noteCallMessage(msg.from === socket.id);       // "2 new" on the call bar, if I'm on another page
   messages.push(msg);
   el("typing").textContent = ""; // they sent it, so they're done typing
   render();

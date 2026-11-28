@@ -52,7 +52,6 @@ function render() {
       // socket.id is MY connection id. If it matches, I sent this message.
       div.className = "message" + (msg.from === socket.id ? " me" : "");
     }
-    if (msg.voice) addLine(div, "voice-label", "Spoken");
     appendWords(div, msg.text, msg.language);
     // The automatic translation, like a subtitle
     if (msg.translation) addLine(div, "translation", msg.translation);
