@@ -78,6 +78,7 @@ function countMySpeech(ms) {
   if (!language) return;
   unsentSpeech[language] = (unsentSpeech[language] || 0) + ms;
   noteSpeech(ms); // for the recap at the end of the conversation
+  noteTalkingForTranscript(ms); // is the transcript picking it up? (call.js)
 }
 
 // Send the whole seconds; the rest waits for next time

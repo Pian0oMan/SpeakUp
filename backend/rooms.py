@@ -29,12 +29,11 @@ def add_room(name, language, max_size, host, permanent=False):
     return rooms[room_id]
 
 
-# Test rooms that are always there (permanent = not deleted when everyone leaves)
+# One room per language that's always there (permanent = not deleted when everyone leaves),
+# so "join a voice room" always has somewhere to go and people end up together.
+# Topic rooms (beginners, anime...) are for users to create.
 add_room("English Café", "English", 10, "Speak Up", permanent=True)
-add_room("日本語でおしゃべり (Japanese chat)", "Japanese", 8, "Speak Up", permanent=True)
-add_room("Japanese for Beginners (はじめての日本語)", "Japanese", 6, "Speak Up", permanent=True)
-add_room("English for Beginners (はじめての英語)", "English", 6, "Speak Up", permanent=True)
-add_room("Anime & Manga Talk", "Japanese", 10, "Speak Up", permanent=True)
+add_room("日本語でおしゃべり (Japanese chat)", "Japanese", 10, "Speak Up", permanent=True)
 
 
 def room_summary(room):

@@ -373,10 +373,15 @@ Object.values(transcripts).forEach(t => drawTranscript(t));
 // Note: browsers can't detect the language by themselves: the recognizer has to be told
 // which one to listen for. It starts with the language I'm learning, and "I'm speaking"
 // switches it with one click.
+// Some browsers HAVE speech recognition but never send any words back (and don't say so)
+const SILENT_RECOGNIZER = window.opr || /OPR\//.test(navigator.userAgent) ? "Opera"
+  : navigator.brave ? "Brave" : null;
+
 function startCaptions() {
   const t = currentTranscript();
-  if (!SpeechRecognition) {
-    setTranscriptStatus(t, "problem", "Live transcripts work in Chrome and Edge. Your voice still works here.");
+  if (!SpeechRecognition || SILENT_RECOGNIZER) {
+    setTranscriptStatus(t, "problem", (SILENT_RECOGNIZER ? `${SILENT_RECOGNIZER} doesn't turn speech into text. ` : "") +
+      "Use Chrome or Edge for live transcripts. Your voice still works here.");
     return;
   }
   captionsWanted = true;
@@ -390,6 +395,7 @@ function startCaptions() {
   if (captionState.state !== "hearing") setTranscriptStatus(t, "listening", "");
 
   recognizer.onresult = event => {
+    talkingWithoutWords = 0; // words came back: it works
     let unfinished = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const text = event.results[i][0].transcript.trim();
@@ -436,7 +442,20 @@ function startCaptions() {
   recognizer.start();
 }
 
+// A browser that never sends words back: talking.js tells me how long I've been talking,
+// and if that's 8 seconds without a single word, say so (instead of staying silent)
+let talkingWithoutWords = 0;
+function noteTalkingForTranscript(ms) {
+  if (!recognizer || captionState.state !== "listening") return;
+  talkingWithoutWords += ms;
+  if (talkingWithoutWords > 8000) {
+    setTranscriptStatus(currentTranscript(), "problem",
+      "Your mic hears you, but this browser isn't turning speech into text. Try Chrome or Edge.");
+  }
+}
+
 function stopCaptions() {
+  talkingWithoutWords = 0;
   captionsWanted = false;
   if (recognizer) recognizer.stop();
   Object.values(transcripts).forEach(t => setTranscriptStatus(t, "off", ""));
