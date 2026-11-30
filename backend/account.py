@@ -1,4 +1,5 @@
 # ACCOUNT: the web page itself, the login settings, and the user's profile.
+import os
 import re
 
 from flask import request, jsonify, send_from_directory
@@ -9,10 +10,18 @@ from backend import social
 from backend.translation import ACTIVE_LANGUAGES, DEEPL_CODES
 
 
-# Visiting http://localhost:5000/ sends the HTML page
+# Visiting http://localhost:5000/ sends the HTML page.
+# __SITE__ in it becomes this site's address (e.g. https://speakup.onrender.com), so the
+# link preview picture works wherever the app runs. Render serves the site over https but
+# talks to the app over plain http, so anything that isn't localhost gets https.
 @app.route("/")
 def home():
-    return send_from_directory(app.static_folder, "index.html")
+    with open(os.path.join(app.static_folder, "index.html"), encoding="utf-8") as file:
+        page = file.read()
+    site = request.host_url.rstrip("/")
+    if not request.host.startswith(("localhost", "127.0.0.1")):
+        site = site.replace("http://", "https://", 1)
+    return page.replace("__SITE__", site), 200, {"Content-Type": "text/html; charset=utf-8"}
 
 
 # The service worker: what makes Speak Up installable as an app (see static/sw.js).
