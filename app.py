@@ -2,9 +2,9 @@
 # All the server code lives in the backend/ folder, one file per topic:
 #
 #   backend/setup.py        settings (.env), the Flask app, Socket.IO, the database connection
-#   backend/account.py      the web page, login settings, profiles
+#   backend/account.py      the web page, login settings, profiles, profile pictures
 #   backend/translation.py  DeepL + figuring out which language a message is in
-#   backend/dictionary.py   word meanings + real pronunciations (Wiktionary, Jisho, ...)
+#   backend/dictionary.py   word meanings, real pronunciations, phonetics (Wiktionary, Jisho, ...)
 #   backend/anki_import.py  reading Anki deck files (.apkg)
 #   backend/decks.py        decks, flashcards, the word popup, library, Anki import, reports
 #   backend/review.py       spaced repetition: when each card comes back
@@ -12,7 +12,7 @@
 #   backend/speaking.py     speaking time: how many minutes I talked, per language
 #   backend/social.py       who's online, recent contacts, friends (+ their stats), blocking
 #   backend/discover.py     the Discover feed: posts about your progress, cheers
-#   backend/chat.py         Quick Match, the 1-on-1 chat, icebreakers, captions, calls
+#   backend/chat.py         Quick Match, the 1-on-1 chat, icebreakers, captions, calls, reactions
 #   backend/rooms.py        voice rooms
 #   backend/invites.py      inviting friends to your voice room, or to a 1-on-1 call
 #   backend/safety.py       reporting and blocking people

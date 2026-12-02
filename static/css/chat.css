@@ -403,3 +403,144 @@
 .call-pill-mic .icon-svg, .call-pill-leave .icon-svg { width: 18px; height: 18px; }
 @keyframes pill-in { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .call-pill, .call-pill-dot { animation: none; } }
+
+
+/* ---------- REACTIONS (emoji.js): my most-used emoji on the side of the call ---------- */
+.reaction-bar {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  background: rgba(20, 18, 16, 0.6);
+  border: 2px solid rgba(255, 246, 230, 0.18);
+  border-radius: 999px;
+}
+.reaction-bar button {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  line-height: 1;
+}
+.reaction-bar button:hover { background: rgba(255, 246, 230, 0.16); transform: scale(1.12); }
+.reaction-bar button:active { transform: scale(0.9); }
+.reaction-more { color: var(--on-rail); }
+.reaction-more .icon-svg { width: 24px; height: 24px; }
+/* Voice rooms sit on the page background (not the dark video), and the tiles move over */
+.room-stage { padding-left: 84px; }
+.room-stage .reaction-bar { background: var(--surface); border: var(--line); box-shadow: var(--shadow-sm); }
+.room-stage .reaction-bar button:hover { background: var(--surface-2); }
+.room-stage .reaction-more { color: var(--text); }
+
+/* A reaction floats up from the bottom of the call, with the person's name under it */
+.reaction-float {
+  position: absolute;
+  left: calc(76px + var(--x, 0px));
+  bottom: 110px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;  /* never in the way of a click */
+  animation: reaction-rise 3s ease-out forwards;
+}
+.reaction-emoji { font-size: 46px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); }
+.reaction-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--on-rail);
+  background: rgba(20, 18, 16, 0.8);
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+@keyframes reaction-rise {
+  0% { transform: translateY(24px) scale(0.5); opacity: 0; }
+  12% { transform: translateY(0) scale(1.15); opacity: 1; }
+  20% { transform: translateY(-4vh) scale(1); }
+  75% { opacity: 1; }
+  100% { transform: translateY(-45vh) scale(1); opacity: 0; }
+}
+/* ...and in a voice room it also pops up on that person's tile */
+.member-tile { position: relative; }
+.tile-reaction {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 30px;
+  line-height: 1;
+  pointer-events: none;
+  animation: tile-pop 2.6s ease-out forwards;
+}
+@keyframes tile-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  15% { transform: scale(1.25); opacity: 1; }
+  25% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reaction-float { animation: reaction-fade 3s forwards; }
+  .tile-reaction { animation: reaction-fade 2.6s forwards; }
+}
+@keyframes reaction-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- EMOJI PICKER + the smiley button in the chat ---------- */
+#chatForm .emoji-btn, .chat-form .emoji-btn {
+  background: none;
+  color: var(--muted);
+  padding: 6px;
+  border: none;
+  box-shadow: none;
+  border-radius: 50%;
+}
+#chatForm .emoji-btn:hover, .chat-form .emoji-btn:hover { color: var(--text); background: var(--surface-2); }
+#chatForm .emoji-btn:active, .chat-form .emoji-btn:active { transform: scale(0.92); }
+.emoji-btn .icon-svg { width: 24px; height: 24px; }
+
+.emoji-picker {
+  position: fixed;
+  z-index: 45;  /* over the call and the word popup */
+  width: min(352px, calc(100vw - 16px));
+  height: min(410px, 70vh);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.emoji-tabs { display: flex; justify-content: space-between; }
+.emoji-tabs button { font-size: 19px; line-height: 1; padding: 5px; border-radius: var(--radius-sm); }
+.emoji-tabs button:hover { background: var(--surface-2); }
+.emoji-grid { flex: 1; min-height: 0; overflow-y: auto; position: relative; }  /* (relative: the tabs scroll to headings) */
+.emoji-grid h4 { font-size: 12px; font-weight: 700; color: var(--muted); margin: 8px 2px 4px; }
+.emoji-grid h4:first-child { margin-top: 0; }
+.emoji-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); }
+.emoji-cells button {
+  font-size: 24px;
+  line-height: 1.25;
+  padding: 3px 0;
+  border-radius: var(--radius-sm);
+}
+.emoji-cells button:hover, .emoji-cells button:focus-visible { background: var(--surface-2); transform: scale(1.18); }
+.emoji-note { color: var(--muted); font-size: 13px; text-align: center; padding: 14px 6px; margin: 0; }
+
+/* Phones: the bar lies along the top of the call, with my 3 most-used */
+@media (max-width: 760px) {
+  .reaction-bar { flex-direction: row; left: 10px; top: 10px; padding: 3px; gap: 2px; }
+  .reaction-bar button { width: 36px; height: 36px; font-size: 20px; }
+  .reaction-quick:nth-child(n + 4) { display: none; }
+  .room-stage { padding-left: 12px; padding-top: 58px; }
+  .reaction-float { left: calc(16px + var(--x, 0px)); bottom: 90px; }
+  .reaction-emoji { font-size: 38px; }
+}

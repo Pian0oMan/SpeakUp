@@ -722,6 +722,8 @@
       </div>
       <!-- My own camera, small in the corner. "muted" so I don't hear myself. -->
       <video id="localVideo" autoplay playsinline muted hidden></video>
+      <!-- REACTIONS: my most-used emoji, + all of them (emoji.js). They float up over the call. -->
+      <div class="reaction-bar" aria-label="Reactions"></div>
       <!-- LIVE TRANSCRIPT: what everyone says, line by line, with names (hover words to
            translate). Spoken words go HERE; the chat on the right is only for typing.
            Speech recognition listens for one language at a time: "I'm speaking" picks it. -->
@@ -759,6 +761,7 @@
       <!-- A <form> lets the Enter key AND the button both send -->
       <form id="chatForm">
         <input id="chatInput" placeholder="Type a message... (click any word to save it)" autocomplete="off">
+        <button type="button" class="emoji-btn" data-for="chatInput" title="Emoji" aria-label="Emoji"><span data-icon="smile"></span></button>
         <button type="submit">Send</button>
       </form>
     </div>
@@ -794,6 +797,7 @@
 
     <!-- LEFT: everyone in the room. You join muted. -->
     <div class="stage room-stage">
+      <div class="reaction-bar" aria-label="Reactions"></div>
       <div id="roomMembers" class="room-members"></div>
       <!-- LIVE TRANSCRIPT: what everyone says, line by line, with names (hover words to
            translate). Spoken words go HERE; the chat on the right is only for typing.
@@ -823,10 +827,29 @@
       <div id="roomMessages" class="message-list"></div>
       <form id="roomChatForm" class="chat-form">
         <input id="roomChatInput" placeholder="Type a message..." autocomplete="off">
+        <button type="button" class="emoji-btn" data-for="roomChatInput" title="Emoji" aria-label="Emoji"><span data-icon="smile"></span></button>
         <button type="submit">Send</button>
       </form>
     </div>
   </section>
+
+  <!-- EMOJI PICKER (emoji.js): search, my most-used, then every emoji in groups.
+       The full list (js/emoji-data.js) loads the first time it opens. -->
+  <div id="emojiPicker" class="emoji-picker" hidden>
+    <input id="emojiSearch" type="search" placeholder="Search emoji · 絵文字を検索" autocomplete="off" aria-label="Search emoji">
+    <div id="emojiTabs" class="emoji-tabs"></div>
+    <div id="emojiGrid" class="emoji-grid">
+      <div id="emojiAll">
+        <h4>Most used</h4>
+        <div id="emojiMostUsed" class="emoji-cells"></div>
+        <p id="emojiLoading" class="emoji-note">Loading every emoji...</p>
+      </div>
+      <div id="emojiResults" hidden>
+        <div id="emojiResultCells" class="emoji-cells"></div>
+        <p id="emojiNoResults" class="emoji-note" hidden>No emoji found.</p>
+      </div>
+    </div>
+  </div>
 
   <!-- WORD POPUP: hover (or tap) a word to see what it means -->
   <div id="wordPopup" class="word-popup" hidden>
@@ -1088,6 +1111,7 @@
   <script src="/static/js/recap.js"></script>    <!-- the recap after a conversation -->
   <script src="/static/js/safety.js"></script>   <!-- reporting and blocking people -->
   <script src="/static/js/callmenu.js"></script> <!-- the call's Menu, the call bar on other pages -->
+  <script src="/static/js/emoji.js"></script>    <!-- the emoji picker, reactions in calls -->
   <script src="/static/js/drawing.js"></script>  <!-- drawing messages and decks -->
   <script src="/static/js/main.js"></script>     <!-- starts everything -->
 </body>

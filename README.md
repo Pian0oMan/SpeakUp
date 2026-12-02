@@ -36,6 +36,8 @@ with a second account.
 - `static/index.html` is the whole page. `static/js/` and `static/css/` have one file
   per part of the app.
 - `sql/` builds the database.
+- `tools/build_emoji.py` makes `static/js/emoji-data.js` (every emoji for the emoji picker,
+  with English and Japanese names). Only needed again to update the emoji list.
 
 ## Calls on strict networks (TURN)
 

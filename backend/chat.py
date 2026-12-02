@@ -407,6 +407,39 @@ def handle_caption(data):
         send_chat_message(request.sid, text, voice=True, language=language)
 
 
+# ---------- REACTIONS ----------
+# An emoji that floats up over the call (static/js/emoji.js), e.g. "😂".
+# In a voice room everyone else sees it; in a 1-on-1 chat, my partner does.
+reaction_times = {}  # sid -> when they last reacted (to stop floods)
+
+
+def is_emoji(text):
+    """Only emoji, so a "reaction" can't carry a message: short, no letters or spaces,
+    at most one digit (keycaps like 1️⃣), and at least one emoji-range character."""
+    return (0 < len(text) <= 16 and not any(char.isspace() or char.isalpha() for char in text)
+            and sum(char.isdigit() for char in text) <= 1 and any(ord(char) >= 0x2100 for char in text))
+
+
+@socketio.on("reaction")
+def handle_reaction(emoji):
+    emoji = str(emoji or "")
+    if not is_emoji(emoji):
+        return
+    # At most 8 every 3 seconds (the browser stops there too)
+    now = time.time()
+    recent = [moment for moment in reaction_times.get(request.sid, []) if now - moment < 3]
+    if len(recent) >= 8:
+        return
+    reaction_times[request.sid] = recent + [now]
+
+    reaction = {"from": request.sid, "emoji": emoji}
+    room_id = rooms.room_of.get(request.sid)
+    if room_id:
+        socketio.emit("reaction", reaction, to=f"room:{room_id}", skip_sid=request.sid)
+    elif partners.get(request.sid):
+        socketio.emit("reaction", reaction, to=partners[request.sid]["sid"])
+
+
 @socketio.on("typing")
 def handle_typing():
     partner = partners.get(request.sid)
@@ -478,6 +511,7 @@ def end_chat_if_not_back(sid):
 def handle_disconnect(reason=None):
     sid = request.sid
     user_id = social.user_of.get(sid)
+    reaction_times.pop(sid, None)
     # A lost connection during a chat: wait a little for them to come back.
     # (Closing the tab or logging out says goodbye properly: "client disconnect".)
     with match_lock:
