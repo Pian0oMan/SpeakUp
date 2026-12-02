@@ -58,6 +58,29 @@ function translateText(text, sentence, language) {
   return translationCache[key];
 }
 
+// How a word sounds (each word only asked once). The server guesses the language
+// from the writing if the message's language isn't known.
+// e.g. { reading: "こうえん", romaji: "kouen" } or { ipa: "/pɑɹk/" }, {} = not found
+const phoneticsCache = {};
+
+function phoneticsFor(word, language) {
+  const key = word + "|" + (language || "");
+  phoneticsCache[key] ??= api(`/api/phonetics?word=${encodeURIComponent(word)}&language=${encodeURIComponent(language || "")}`)
+    .catch(() => {
+      delete phoneticsCache[key]; // no connection: try again next time
+      return {};
+    });
+  return phoneticsCache[key];
+}
+
+// The popup's sound line: "こうえん · kouen", just "arigatou" for a word that's already
+// kana, or "/pɑɹk/"
+function phoneticText(word, sound) {
+  if (sound.ipa) return sound.ipa;
+  if (!sound.romaji) return "";
+  return sound.reading && sound.reading !== word ? `${sound.reading} · ${sound.romaji}` : sound.romaji;
+}
+
 // Moving the mouse from the word INTO the popup shouldn't close it
 el("wordPopup").onmouseenter = () => clearTimeout(hideTimer);
 el("wordPopup").onmouseleave = hidePopupSoon;
@@ -92,7 +115,20 @@ async function openWordPopup(span, word, sentence, language, index) {
   el("popupPhraseTranslation").textContent = "...";
   el("popupAddBtn").innerHTML = saved ? icon("check") + " In your deck" : "+ Add to deck";
   el("popupAddBtn").disabled = !!saved;
+  // How it sounds: a saved card may already know its reading; the full line comes from
+  // the server, on its own, so a slow dictionary never holds up the translation
+  el("popupPhonetic").textContent = (saved && saved.reading) || "";
+  el("popupPhonetic").hidden = !(saved && saved.reading);
   placePopup(span);
+  phoneticsFor(word, language).then(sound => {
+    const text = phoneticText(word, sound || {});
+    if (popupWord !== showing || !text) return;
+    // Saved on the card too (shown when studying). A kana word is its own reading.
+    showing.reading = sound.reading && sound.reading !== word ? sound.reading : sound.ipa || null;
+    el("popupPhonetic").textContent = text;
+    el("popupPhonetic").hidden = false;
+    placePopup(span);
+  });
 
   // Translate the word and the phrase at the same time
   const [wordResult, phraseResult] = await Promise.all([
@@ -132,9 +168,9 @@ function placePopup(span) {
 }
 
 el("popupAddBtn").onclick = async () => {
-  const { word, sentence, translation, language, explanation } = popupWord;
+  const { word, sentence, translation, language, explanation, reading } = popupWord;
   el("popupAddBtn").disabled = true;
-  await saveWord(word, sentence, translation, language, explanation);
+  await saveWord(word, sentence, translation, language, explanation, reading);
   el("popupAddBtn").innerHTML = icon("check") + " In your deck";
 };
 

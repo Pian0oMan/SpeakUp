@@ -4,13 +4,14 @@ import hashlib
 import os
 import re
 
+import requests
 from flask import request, jsonify
 
 from backend import dictionary, review
 from backend.anki_import import read_apkg, read_collection, read_media_index, unpack, AnkiError, COLLECTIONS
 from backend.progress import award_xp, tz_from_request
 from backend.setup import app, db_for, token_from_request, fetch_all, my_profile
-from backend.translation import translate_for, script_language, ACTIVE_LANGUAGES, DEEPL_CODES
+from backend.translation import translate_for, script_language, ACTIVE_LANGUAGES, DEEPL_CODES, LATIN_SCRIPT
 
 
 # ---------- DECKS ----------
@@ -99,6 +100,21 @@ def pronounce():
     return jsonify({"url": url})
 
 
+@app.route("/api/phonetics")
+def word_phonetics():
+    """How a word sounds, for the word popup. e.g. ?word=公園&language=Japanese ->
+    {"reading": "こうえん", "romaji": "kouen"}, or ?word=park -> {"ipa": "/pɑɹk/"}"""
+    word = request.args.get("word", "")
+    # Kana or kanji = Japanese. Otherwise the language the message is in (a, b, c languages
+    # only: "ok" in a Japanese sentence is still an English word)
+    language = request.args.get("language")
+    language = script_language(word) or (language if language in LATIN_SCRIPT else "English")
+    try:
+        return jsonify(dictionary.phonetics(word, language))
+    except (requests.RequestException, ValueError):  # the dictionary site didn't answer
+        return jsonify({})
+
+
 CARD_FIELDS = ("id, word, color, translation, deck_id, example, status, reading, explanation, "
                "source, language, proficiency")
 
@@ -140,6 +156,7 @@ def save_flashcard():
         "translation": translation,
         "example": sentence or None,
         "explanation": (data.get("explanation") or "")[:300] or None,  # grammar from the dictionary
+        "reading": (data.get("reading") or "")[:200] or None,  # how it sounds: こうえん, /pɑɹk/
         "language": data.get("language") if data.get("language") in DEEPL_CODES else None,  # for pronunciation
     }).execute()
     award_xp(db, my_profile(db)["id"], "save_word", tz_from_request())

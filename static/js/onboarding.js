@@ -39,7 +39,7 @@ async function startOnboarding() {
   el("obName").value = answers.username;
   el("obNative").value = answers.native;
   el("obLearning").value = answers.learning;
-  blockSameLanguage(["obNative", "obLearning"]);
+  rememberLanguages(["obNative", "obLearning"]);
   el("obCountry").value = answers.country;
   fillInterestPicker(el("obInterests"), answers.interests, updateOnboardButton);
   showScreen("onboardScreen");

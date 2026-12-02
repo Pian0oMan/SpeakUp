@@ -1,10 +1,12 @@
 # ACCOUNT: the web page itself, the login settings, and the user's profile.
 import os
 import re
+from datetime import datetime, timezone
 
 from flask import request, jsonify, send_from_directory
+from postgrest.exceptions import APIError
 
-from backend.setup import (app, db_for, token_from_request, SUPABASE_URL, SUPABASE_ANON_KEY,
+from backend.setup import (app, db_for, token_from_request, my_profile, SUPABASE_URL, SUPABASE_ANON_KEY,
                            TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL)
 from backend import social
 from backend.translation import ACTIVE_LANGUAGES, DEEPL_CODES
@@ -100,3 +102,51 @@ def save_profile():
     if saved:
         social.profile_changed(saved[0])  # matching uses my new languages right away
     return jsonify({"ok": True})
+
+
+# ---------- PROFILE PICTURE ----------
+# Profiles are private, but everyone needs to see each other's pictures (calls, rooms,
+# friends, Discover). So pictures have their own small table that every logged-in user
+# can read, and only I can change mine (sql/16_avatars.sql).
+# The browser shrinks the picture to a small square first: a few KB of text,
+# "data:image/jpeg;base64,...", the same way deck pictures are saved.
+MAX_PICTURE = 60_000  # characters (the table refuses anything bigger, too)
+PICTURE = re.compile(r"data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*")
+ACCOUNT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+@app.route("/api/avatar", methods=["PUT"])
+def save_avatar():
+    """{"image": "data:image/jpeg;base64,..."} sets my picture, {"image": null} removes it."""
+    image = (request.get_json() or {}).get("image")
+    if image is not None and (not isinstance(image, str) or len(image) > MAX_PICTURE
+                              or not PICTURE.fullmatch(image)):
+        return jsonify({"error": "That picture can't be used. Try a different one."}), 400
+    db = db_for(token_from_request())
+    my_id = my_profile(db)["id"]
+    try:
+        if image is None:
+            db.table("avatars").delete().eq("user_id", my_id).execute()
+        else:
+            db.table("avatars").upsert({"user_id": my_id, "image": image,
+                                        "updated_at": datetime.now(timezone.utc).isoformat()}).execute()
+    except APIError as error:
+        print("Saving a profile picture failed:", error)
+        return jsonify({"error": "Profile pictures aren't set up yet (run sql/16_avatars.sql in Supabase)."}), 500
+    return jsonify({"ok": True})
+
+
+@app.route("/api/avatars", methods=["POST"])
+def avatars():
+    """Pictures for many people at once: {"ids": [account ids]} -> {"<id>": "data:image/...", ...}
+    People without a picture are left out (they keep their letter)."""
+    ids = (request.get_json() or {}).get("ids")
+    ids = [i for i in ids if isinstance(i, str) and ACCOUNT_ID.fullmatch(i)][:100] if isinstance(ids, list) else []
+    if not ids:
+        return jsonify({})
+    try:
+        rows = db_for(token_from_request()).table("avatars").select("user_id, image") \
+            .in_("user_id", ids).execute().data
+    except APIError:  # e.g. sql/16_avatars.sql hasn't been run yet: everyone keeps their letter
+        return jsonify({})
+    return jsonify({row["user_id"]: row["image"] for row in rows})

@@ -554,6 +554,18 @@
       <div id="profileView" class="view" hidden>
         <h2>Your profile</h2>
         <form id="profileForm" class="card">
+          <!-- PROFILE PICTURE: everyone sees it instead of my first letter (calls, rooms,
+               friends, Discover). It's saved as soon as it's picked. -->
+          <div class="profile-picture">
+            <div id="profAvatar" class="person-avatar huge"></div>
+            <div class="picture-row">
+              <label class="ghost small file-btn">
+                <span data-icon="upload"></span> Upload picture
+                <input id="profPictureFile" type="file" accept="image/*" hidden>
+              </label>
+              <button type="button" id="profRemovePicture" class="link-btn" hidden>Remove picture</button>
+            </div>
+          </div>
           <label>Your name <input id="profName" maxlength="20" required></label>
           <div class="row">
             <label>I speak <select id="profNative" class="lang-select"></select></label>
@@ -823,6 +835,8 @@
       <button id="popupSpeakWord" class="speak-btn" title="Listen"></button>
       <span id="popupLang" class="popup-lang"></span>
     </div>
+    <!-- How it sounds: こうえん · kouen (Japanese), /pɑɹk/ (other languages) -->
+    <div id="popupPhonetic" class="popup-phonetic" hidden></div>
     <div id="popupTranslation" class="popup-translation"></div>
     <!-- From the dictionary: part of speech + grammar, e.g. "verb · form of llamar" -->
     <div id="popupGrammar" class="popup-grammar" hidden></div>

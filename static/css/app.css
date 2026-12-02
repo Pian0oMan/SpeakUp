@@ -323,6 +323,23 @@
 }
 .friend-top { display: flex; align-items: center; gap: 12px; }
 .person-avatar.big { width: 48px; height: 48px; font-size: 20px; background: var(--brand); color: var(--on-brand); }
+.person-avatar.huge { width: 96px; height: 96px; font-size: 40px; background: var(--brand); color: var(--on-brand); }
+
+/* PROFILE PICTURES: the picture covers the first letter (core.js setAvatar) */
+.avatar { position: relative; }
+.avatar-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.profile-picture { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+
+/* "I speak" / "I'm learning" just got swapped: a quick flash, so the change is noticed */
+.swapped { animation: swapped 0.9s ease-out; }
+@keyframes swapped { from { box-shadow: 0 0 0 4px var(--brand); } }
 .person-avatar.big .online-dot { width: 14px; height: 14px; border-color: var(--surface-2); }
 .friend-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .friend-who strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

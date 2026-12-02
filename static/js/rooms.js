@@ -295,9 +295,7 @@ function renderMembers() {
     const tile = document.createElement("div");
     tile.className = "member-tile" + (member.mic ? " talking" : "");
     tile.id = "tile-" + (member.me ? "me" : member.sid);
-    const avatar = document.createElement("div");
-    avatar.className = "avatar";
-    avatar.textContent = member.name[0].toUpperCase();
+    const avatar = makeAvatar(member.me ? profile.id : member.user_id, member.name, "avatar");
     const name = document.createElement("strong");
     name.textContent = member.name;
     const langs = languageTag(member.native, member.learning); // e.g. "EN → JA"

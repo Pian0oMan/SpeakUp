@@ -87,10 +87,61 @@ function openProfile(message) {
     el("profFluency").value = profile.fluency || "";
     el("profStudying").value = profile.studying_for || "";
     fillInterestPicker(el("profInterests"), profile.interests || []);
-    blockSameLanguage(["profNative", "profLearning"]);
+    rememberLanguages(["profNative", "profLearning"]);
+    nativeShown = profile.native;
+    drawMyPicture();
   }
   el("profileStatus").textContent = message;
   showView("profileView");
+}
+
+// "Show translations in" is usually the language I speak: when "I speak" changes (or
+// gets swapped), it comes along. Unless I picked a different one on purpose.
+let nativeShown = null;
+function translationsFollowNative() {
+  if (el("profTranslate").value === nativeShown) el("profTranslate").value = el("profNative").value;
+  nativeShown = el("profNative").value;
+}
+el("profNative").addEventListener("change", translationsFollowNative);
+el("profLearning").addEventListener("change", translationsFollowNative); // a swap changes "I speak" too
+
+// ---------- PROFILE PICTURE ----------
+function drawMyPicture() {
+  setAvatar(el("profAvatar"), profile.id, profile.username);
+  pictureOf(profile.id).then(picture => (el("profRemovePicture").hidden = !picture));
+}
+
+// Shrunk in the browser to a small square (a few KB), then saved right away
+el("profPictureFile").onchange = async () => {
+  const file = el("profPictureFile").files[0];
+  el("profPictureFile").value = ""; // so picking the same file again still works
+  if (!file) return;
+  let picture;
+  try {
+    picture = await shrinkPicture(file, 192);
+  } catch {
+    el("profileStatus").textContent = "That picture couldn't be opened.";
+    return;
+  }
+  saveMyPicture(picture);
+};
+el("profRemovePicture").onclick = () => saveMyPicture(null);
+
+async function saveMyPicture(picture) {
+  el("profileStatus").textContent = picture ? "Saving your picture..." : "Removing your picture...";
+  let result;
+  try {
+    result = await api("/api/avatar", { method: "PUT", body: JSON.stringify({ image: picture }) });
+  } catch {
+    result = { error: "Couldn't save it. Check your connection and try again." };
+  }
+  if (result.error) {
+    el("profileStatus").textContent = result.error;
+    return;
+  }
+  avatarPictures[profile.id] = Promise.resolve(picture);
+  el("profileStatus").textContent = picture ? "Picture saved. Everyone sees it now." : "Picture removed.";
+  drawMyPicture();
 }
 
 // Sidebar buttons
@@ -110,6 +161,6 @@ el("profileForm").onsubmit = async event => {
     el("profileStatus").textContent = result.error;
     return;
   }
-  profile = newProfile;
+  profile = { ...profile, ...newProfile }; // (keeps what the form doesn't have, like my id)
   openMenu();
 };

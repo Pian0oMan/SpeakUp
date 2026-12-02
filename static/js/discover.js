@@ -31,9 +31,7 @@ function makePostCard(post) {
   // Top: avatar, name, country, languages, how long ago
   const head = document.createElement("div");
   head.className = "post-head";
-  const avatar = document.createElement("div");
-  avatar.className = "person-avatar";
-  avatar.textContent = post.author_name[0].toUpperCase();
+  const avatar = makeAvatar(post.user_id, post.author_name);
   const who = document.createElement("div");
   who.className = "post-who";
   const name = document.createElement("strong");
@@ -118,9 +116,7 @@ function renderPeople() {
   toShow.forEach(person => {
     const card = document.createElement("div");
     card.className = "meet-card";
-    const avatar = document.createElement("div");
-    avatar.className = "person-avatar big";
-    avatar.textContent = person.username[0].toUpperCase();
+    const avatar = makeAvatar(person.user_id, person.username, "person-avatar big");
     const name = document.createElement("strong");
     name.textContent = person.username;
     const langs = document.createElement("div");

@@ -80,6 +80,7 @@
 .popup-head { display: flex; align-items: center; gap: 8px; }
 .popup-head strong { font-size: 18px; }
 .popup-lang { color: var(--muted); font-size: 12px; margin-left: auto; }
+.popup-phonetic { color: var(--muted); font-size: 14px; margin-top: 2px; }  /* こうえん · kouen, /pɑɹk/ */
 .popup-translation { margin: 4px 0 10px; }
 .popup-grammar { color: var(--muted); font-size: 12px; margin: -6px 0 10px; line-height: 1.4; }  /* "verb · form of llamar" */
 .popup-phrase {

@@ -153,28 +153,92 @@ function autoColor(name) {
   return `hsl(${hash}, 65%, 55%)`;
 }
 
+// PROFILE PICTURES: a round avatar shows the person's picture, or the first letter of
+// their name (until the picture arrives, or if they don't have one).
+// Pictures are asked for by account id, once per visit, a whole list at a time.
+const avatarPictures = {}; // account id -> a promise of "data:image/jpeg;base64,..." (or null = none)
+let avatarBatch = null;    // the ids being collected for the next request
+
+function pictureOf(userId) {
+  if (!avatarPictures[userId]) {
+    if (!avatarBatch) {
+      const batch = (avatarBatch = { ids: new Set() });
+      batch.result = new Promise(wait => setTimeout(wait, 20)) // a moment, so a whole list = one request
+        .then(() => {
+          avatarBatch = null;
+          return api("/api/avatars", { method: "POST", body: JSON.stringify({ ids: [...batch.ids] }) });
+        })
+        .catch(() => {
+          batch.ids.forEach(id => delete avatarPictures[id]); // no connection: ask again next time
+          return {};
+        });
+    }
+    avatarBatch.ids.add(userId);
+    avatarPictures[userId] = avatarBatch.result.then(pictures => pictures[userId] || null);
+  }
+  return avatarPictures[userId];
+}
+
+function makeAvatar(userId, name, className = "person-avatar") {
+  const box = document.createElement("div");
+  box.className = className;
+  setAvatar(box, userId, name);
+  return box;
+}
+
+// Draw someone into an avatar circle (also one that's already on the page)
+function setAvatar(box, userId, name) {
+  box.textContent = [...(name || "?")][0].toUpperCase();
+  box.dataset.user = userId || "";
+  if (!userId) return;
+  pictureOf(userId).then(picture => {
+    if (box.dataset.user !== userId) return; // the circle shows someone else by now
+    box.querySelector(".avatar-picture")?.remove();
+    if (!picture) return;
+    const img = document.createElement("img");
+    img.className = "avatar-picture"; // covers the letter (CSS)
+    img.src = picture;
+    img.alt = "";
+    box.prepend(img); // first, so an online dot stays on top
+  });
+}
+
 // Fill every language dropdown from the lists above (so we only write them once)
 document.querySelectorAll(".lang-select").forEach(select => {
   (select.id === "profTranslate" ? ALL_LANGUAGES : LANGUAGES).forEach(lang => select.add(new Option(lang, lang)));
 });
 el("obLearning").value = "Japanese";
 
-// Language PAIRS ("I speak" + "I'm learning"): the language picked on one side
-// is blocked (greyed out) on the other side, so they can never be the same.
+// Language PAIRS ("I speak" + "I'm learning"): they can never be the same language.
+// Picking the other side's language SWAPS them: switch "I speak" from English to
+// Japanese, and "I'm learning" switches to English by itself.
 const LANGUAGE_PAIRS = [
   ["obNative", "obLearning"],
   ["profNative", "profLearning"],
 ];
 
-function blockSameLanguage([firstId, secondId]) {
-  const first = el(firstId), second = el(secondId);
-  [...first.options].forEach(option => (option.disabled = option.value === second.value));
-  [...second.options].forEach(option => (option.disabled = option.value === first.value));
+// Remember what both sides show now, so a swap knows what to give the other side.
+// Call it after setting the values in code (e.g. when the Profile page opens).
+function rememberLanguages(pair) {
+  pair.forEach(id => (el(id).dataset.was = el(id).value));
 }
 
 LANGUAGE_PAIRS.forEach(pair => {
-  pair.forEach(id => el(id).addEventListener("change", () => blockSameLanguage(pair)));
-  blockSameLanguage(pair);
+  const [first, second] = pair.map(el);
+  [[first, second], [second, first]].forEach(([changed, other]) => {
+    changed.addEventListener("change", () => {
+      if (changed.value === other.value) {
+        // The other side gets my old language (or, if that's unknown, any other one)
+        const old = changed.dataset.was;
+        other.value = old && old !== changed.value ? old : LANGUAGES.find(lang => lang !== changed.value);
+        other.classList.remove("swapped");
+        void other.offsetWidth; // (restarts the flash if it's still running)
+        other.classList.add("swapped"); // a quick flash, so the change is noticed
+      }
+      rememberLanguages(pair);
+    });
+  });
+  rememberLanguages(pair);
 });
 
 // REAL-TIME: open an always-on connection to the server

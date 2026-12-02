@@ -242,6 +242,8 @@ const SPEECH_LOCALES = {
 let recognizer = null;       // the speech recognizer while it's running
 let captionsWanted = false;  // should captions be running? (= my mic is on)
 let lastCaptionSent = 0;
+let retryDelay = 300;        // wait before restarting the recognizer (grows while it keeps failing)
+let recognizerWorks = false; // has it ever sent words back on this page? (then a silent one is just stuck)
 
 // ---------- THE LIVE TRANSCRIPT ----------
 // A panel at the bottom of the call (1-on-1 and voice rooms): every finished sentence
@@ -392,10 +394,14 @@ function startCaptions() {
   recognizer.lang = SPEECH_LOCALES[language];
   recognizer.continuous = true;      // keep listening, don't stop after one sentence
   recognizer.interimResults = true;  // give me words WHILE I'm still talking
-  if (captionState.state !== "hearing") setTranscriptStatus(t, "listening", "");
+  // (After a problem the message stays up until words come back, so it doesn't flicker
+  // between red and yellow while it keeps retrying)
+  if (captionState.state === "off") setTranscriptStatus(t, "listening", "");
 
   recognizer.onresult = event => {
     talkingWithoutWords = 0; // words came back: it works
+    retryDelay = 300;
+    recognizerWorks = true;
     let unfinished = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const text = event.results[i][0].transcript.trim();
@@ -423,39 +429,54 @@ function startCaptions() {
   recognizer.onend = () => {
     recognizer = null;
     setLiveLine(currentTranscript(), "me", "You", "", language, true);
-    if (captionsWanted) setTimeout(startCaptions, 300);
+    if (captionsWanted) setTimeout(startCaptions, retryDelay);
   };
   recognizer.onerror = event => {
-    const problems = {
+    // These won't fix themselves: stop, and say why (turning the mic off and on tries again)
+    const lasting = {
       "not-allowed": "The transcript needs microphone permission (click the lock in the address bar).",
       "service-not-allowed": "This browser blocks speech recognition. Try Chrome or Edge.",
-      "audio-capture": "Couldn't use your microphone for the transcript (another app may be using it).",
-      "network": "Couldn't reach the speech service.",
       "language-not-supported": `This browser can't transcribe ${language}.`,
     };
-    if (problems[event.error]) {
+    // These usually pass (a network hiccup, the mic busy for a moment): keep retrying,
+    // waiting a bit longer each time (up to 15 seconds). Words coming back turns it green again.
+    const passing = {
+      "audio-capture": "Couldn't use your microphone for the transcript (another app may be using it).",
+      "network": "Couldn't reach the speech service.",
+    };
+    if (lasting[event.error]) {
       captionsWanted = false;
-      setTranscriptStatus(currentTranscript(), "problem", problems[event.error] + " Your voice still works.");
+      setTranscriptStatus(currentTranscript(), "problem", lasting[event.error] + " Your voice still works.");
+    } else if (passing[event.error]) {
+      retryDelay = Math.min(Math.max(retryDelay * 2, 2000), 15000);
+      setTranscriptStatus(currentTranscript(), "problem",
+        passing[event.error] + " Trying again... Your voice still works.");
     }
     // "no-speech" (silence) and "aborted" (I switched language) are normal: it just restarts
   };
   recognizer.start();
 }
 
-// A browser that never sends words back: talking.js tells me how long I've been talking,
-// and if that's 8 seconds without a single word, say so (instead of staying silent)
+// talking.js tells me how long I've been talking. 8 seconds of talking without a single word:
+// - it worked before on this page: Chrome's recognizer got stuck (it does that in long calls,
+//   without any error), so quietly start a fresh one
+// - it never worked: this browser doesn't turn speech into text, so say so (and still retry)
 let talkingWithoutWords = 0;
 function noteTalkingForTranscript(ms) {
-  if (!recognizer || captionState.state !== "listening") return;
+  if (!recognizer) return;
   talkingWithoutWords += ms;
-  if (talkingWithoutWords > 8000) {
+  if (talkingWithoutWords < 8000) return;
+  talkingWithoutWords = 0;
+  if (!recognizerWorks) {
     setTranscriptStatus(currentTranscript(), "problem",
       "Your mic hears you, but this browser isn't turning speech into text. Try Chrome or Edge.");
   }
+  recognizer.stop(); // onend starts a fresh one
 }
 
 function stopCaptions() {
   talkingWithoutWords = 0;
+  retryDelay = 300;
   captionsWanted = false;
   if (recognizer) recognizer.stop();
   Object.values(transcripts).forEach(t => setTranscriptStatus(t, "off", ""));

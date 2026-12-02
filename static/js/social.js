@@ -94,9 +94,7 @@ function makeFriendButton(userId, name) {
 // One person in a list: avatar with online dot, name, a short line, and buttons
 function makePersonRow(userId, name, subtitle, buttons) {
   const li = document.createElement("li");
-  const avatar = document.createElement("div");
-  avatar.className = "person-avatar";
-  avatar.textContent = name[0].toUpperCase();
+  const avatar = makeAvatar(userId, name);
   const dot = document.createElement("span");
   dot.className = "online-dot" + (onlineIds.has(userId) ? " on" : "");
   dot.title = onlineIds.has(userId) ? "Online" : "Offline";
@@ -143,9 +141,7 @@ function makeFriendCard(person) {
 
   const top = document.createElement("div");
   top.className = "friend-top";
-  const avatar = document.createElement("div");
-  avatar.className = "person-avatar big";
-  avatar.textContent = person.name[0].toUpperCase();
+  const avatar = makeAvatar(person.user_id, person.name, "person-avatar big");
   const dot = document.createElement("span");
   dot.className = "online-dot" + (isOnline ? " on" : "");
   avatar.appendChild(dot);

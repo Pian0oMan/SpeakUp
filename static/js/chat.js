@@ -91,7 +91,7 @@ socket.on("matched", partner => {
   updateAddPartnerButton(); // "+ Add friend" (or "Friends" if we already are)
   el("partnerInfo").replaceChildren(partner.name + " ", languageTag(partner.native, partner.learning));
   if (partner.fluency) el("partnerInfo").append(" ", fluencyTag(partner.fluency));
-  el("partnerAvatar").textContent = partner.name[0].toUpperCase();
+  setAvatar(el("partnerAvatar"), partner.user_id, partner.name); // their picture, or their first letter
   // "I'm speaking" choices for the live transcript: the language I'm learning (default) or my own
   const speakLang = el("speakLang");
   const current = speakLang.value;

@@ -12,7 +12,7 @@ async function loadDeck() {
 
 // 2. Save a word into the chosen deck, with the translation the popup showed.
 //    The sentence is saved too, as an example for studying.
-async function saveWord(word, sentence, translation, language, explanation) {
+async function saveWord(word, sentence, translation, language, explanation, reading) {
   if (!word) return;
   const card = await api("/api/flashcards", {
     method: "POST",
@@ -22,6 +22,7 @@ async function saveWord(word, sentence, translation, language, explanation) {
       translation,
       language,
       explanation, // e.g. "verb · first-person singular present indicative of llamar"
+      reading,     // how it sounds, e.g. "こうえん" or "/pɑɹk/" (from the word popup)
       color: el("colorPicker").value,
       deck_id: Number(el("deckSelect").value),
     }),
@@ -217,7 +218,10 @@ function shrinkPicture(file, size) {
       const side = Math.min(picture.width, picture.height);
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = size;
-      canvas.getContext("2d").drawImage(picture,
+      const paint = canvas.getContext("2d");
+      paint.fillStyle = "#fff"; // see-through parts of a PNG: white (JPEG would make them black)
+      paint.fillRect(0, 0, size, size);
+      paint.drawImage(picture,
         (picture.width - side) / 2, (picture.height - side) / 2, side, side, // from: middle square
         0, 0, size, size);                                                   // to: the whole canvas
       URL.revokeObjectURL(picture.src);

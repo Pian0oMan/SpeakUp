@@ -62,28 +62,147 @@ def recording(word, language):
     return url
 
 
-def wiktionary_recording(word, language):
+@lru_cache(maxsize=64)  # whole pages are big, so only the last few are kept
+def wiktionary_page(spelling):
+    """A word's whole Wiktionary page, as HTML ("" if there's no page).
+    If Wiktionary doesn't answer, this raises an error, and the failure isn't remembered."""
+    response = requests.get(PARSE_API, headers=HEADERS, timeout=5, params={
+        "action": "parse", "page": spelling, "prop": "text", "format": "json", "formatversion": 2})
+    return response.json().get("parse", {}).get("text", "")
+
+
+def wiktionary_sections(word, language):
+    """The part of the word's page about ONE language (a page can have English, Spanish, ...
+    sections, each starting with <h2 id="Spanish">). One section per spelling that has one:
+    deck words are saved in lowercase, but German nouns are capitalized ("Hund"), so both are tried."""
     section_name = SECTION_NAMES.get(language)
     if not section_name or not word or " " in word.strip() or len(word) > 30:
-        return None
+        return
     word = word.strip()
-    # Deck words are saved in lowercase, but German nouns are capitalized ("Hund"): try both
     for spelling in dict.fromkeys([word, word.capitalize()]):
-        try:
-            response = requests.get(PARSE_API, headers=HEADERS, timeout=5, params={
-                "action": "parse", "page": spelling, "prop": "text", "format": "json", "formatversion": 2})
-            page = response.json().get("parse", {}).get("text", "")
-        except (requests.RequestException, ValueError):
-            return None
-        # The page has one section per language, each starting with <h2 id="Spanish"> etc.
-        # Only use recordings from the RIGHT language's section.
+        page = wiktionary_page(spelling)
         section = next((part for part in page.split('<h2 id="') if part.startswith(section_name + '"')), "")
-        files = re.findall(r'src="(//upload\.wikimedia\.org/[^"]+\.(?:mp3|ogg|oga|opus|wav))"', section)
-        if files:
-            # MP3 plays in every browser (Safari doesn't play .ogg), so prefer it
-            best = next((f for f in files if f.endswith(".mp3")), files[0])
-            return "https:" + best
+        if section:
+            yield section
+
+
+def wiktionary_recording(word, language):
+    try:
+        for section in wiktionary_sections(word, language):
+            files = re.findall(r'src="(//upload\.wikimedia\.org/[^"]+\.(?:mp3|ogg|oga|opus|wav))"', section)
+            if files:
+                # MP3 plays in every browser (Safari doesn't play .ogg), so prefer it
+                best = next((f for f in files if f.endswith(".mp3")), files[0])
+                return "https:" + best
+    except (requests.RequestException, ValueError):
+        pass
     return None
+
+
+# ---------- PHONETICS: how a word sounds (shown in the word popup) ----------
+IPA = re.compile(r'<span class="IPA[^"]*">([^<]+)</span>')
+
+
+def wiktionary_ipa(word, language):
+    """park -> /pɑɹk/ : the word's sounds in the International Phonetic Alphabet.
+    Wiktionary lists one line per accent: for English, the American one is picked
+    ("General American" or "US"), otherwise the first one."""
+    for section in wiktionary_sections(word, language):
+        found = []  # (the line's text, its IPA)
+        for line in re.findall(r"<li>(.*?)</li>", section, re.S):
+            # "/.../" only: "-ɑːk" is a rhyme, not the whole word
+            ipa = next((match for match in IPA.findall(line) if match.startswith("/")), None)
+            if ipa:
+                found.append((clean(line), html.unescape(ipa)))
+        if found:
+            american = next((ipa for text, ipa in found
+                             if "General American" in text or re.search(r"\bUS\b", text)), None)
+            return american if language == "English" and american else found[0][1]
+    return None
+
+
+HIRAGANA = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん" \
+           "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽゔ"
+ROMAJI = dict(zip(HIRAGANA, (
+    "a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho "
+    "ma mi mu me mo ya yu yo ra ri ru re ro wa o n "
+    "ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po vu").split()))
+SMALL_Y = {"ゃ": "a", "ゅ": "u", "ょ": "o"}                       # きゃ -> kya, しゃ -> sha
+SMALL_VOWELS = {"ぁ": "a", "ぃ": "i", "ぅ": "u", "ぇ": "e", "ぉ": "o"}  # ファ -> fa, ティ -> ti
+LONG = {"a": "ā", "i": "ī", "u": "ū", "e": "ē", "o": "ō"}           # コーヒー -> kōhī
+
+
+def romaji(kana):
+    """こうえん -> kouen, コーヒー -> kōhī, まっちゃ -> matcha, げんいん -> gen'in"""
+    # Katakana -> hiragana (each katakana letter is 96 places after its hiragana twin)
+    text = "".join(chr(ord(char) - 0x60) if "ァ" <= char <= "ヶ" else char for char in kana)
+    syllables = []
+    double = False  # after っ: the next sound is doubled (がっこう -> gakkou)
+    for char in text:
+        last = syllables[-1] if syllables else ""
+        if char == "っ":
+            double = True
+        elif char == "ー":
+            if last[-1:] in LONG:
+                syllables[-1] = last[:-1] + LONG[last[-1]]
+        elif char in SMALL_Y and len(last) > 1:
+            stem = last[:-1]  # "ki" -> "k", "shi" -> "sh"
+            syllables[-1] = stem + ("" if stem.endswith(("sh", "ch", "j")) else "y") + SMALL_Y[char]
+        elif char in SMALL_VOWELS and last:
+            stem = "w" if last == "u" else "y" if last == "i" else last[:-1]  # ウィ -> wi, イェ -> ye
+            syllables[-1] = stem + SMALL_VOWELS[char]
+        else:
+            if char in SMALL_Y:  # on its own (nothing before it to join)
+                sound = "y" + SMALL_Y[char]
+            else:
+                sound = ROMAJI.get(char) or SMALL_VOWELS.get(char) or char
+            if double and sound[0] not in "aiueon":
+                sound = ("t" if sound.startswith("ch") else sound[0]) + sound
+            if last == "n" and sound[0] in "aiueoy":
+                syllables[-1] = "n'"  # げんいん: gen'in, not ge-nin
+            syllables.append(sound)
+            double = False
+    return "".join(syllables)
+
+
+KANA_ENDING = re.compile(r"(.*[^぀-ゟ])([぀-ゟ]*)")  # 食べた -> 食 + べた
+
+
+def jisho_reading(word):
+    """公園 -> こうえん. Conjugated words work too: Jisho finds the dictionary form
+    (食べた -> 食べる, たべる) and the ending is swapped back (たべた).
+    None = Jisho doesn't know it. Network trouble raises an error (so it isn't remembered)."""
+    if KANA_ONLY.match(word):
+        return word
+    data = requests.get("https://jisho.org/api/v1/search/words", params={"keyword": word},
+                        headers=HEADERS, timeout=5).json()
+    forms = [form for result in data.get("data", [])[:5] for form in result.get("japanese", [])
+             if form.get("word") and form.get("reading")]
+    for form in forms:
+        if form["word"] == word:
+            return form["reading"]
+    split = KANA_ENDING.fullmatch(word)
+    for form in forms if split else []:
+        base = KANA_ENDING.fullmatch(form["word"])
+        if base and base.group(1) == split.group(1) and form["reading"].endswith(base.group(2)):
+            return form["reading"][:len(form["reading"]) - len(base.group(2))] + split.group(2)
+    return None
+
+
+@lru_cache(maxsize=5000)
+def phonetics(word, language):
+    """How a word sounds:
+    phonetics("公園", "Japanese") -> {"reading": "こうえん", "romaji": "kouen"}
+    phonetics("park", "English")  -> {"ipa": "/pɑɹk/"}
+    {} = not found. If a dictionary site doesn't answer, this raises an error instead."""
+    word = word.strip()
+    if not word or len(word) > 30:
+        return {}
+    if language == "Japanese":
+        reading = jisho_reading(word)
+        return {"reading": reading, "romaji": romaji(reading)} if reading else {}
+    ipa = wiktionary_ipa(word, language)
+    return {"ipa": ipa} if ipa else {}
 
 
 # ---------- Japanese-only audio sources ----------
@@ -107,18 +226,10 @@ def jisho_recording(word):
 
 def japanese_reading(word):
     """猫 -> ねこ (JapanesePod101 needs the kana reading). Kana words are their own reading."""
-    if KANA_ONLY.match(word):
-        return word
     try:
-        data = requests.get("https://jisho.org/api/v1/search/words", params={"keyword": word},
-                            headers=HEADERS, timeout=5).json()
+        return jisho_reading(word)
     except (requests.RequestException, ValueError):
         return None
-    for result in data.get("data", []):
-        for form in result.get("japanese", []):
-            if form.get("word") == word and form.get("reading"):
-                return form["reading"]
-    return None
 
 
 def japanesepod_recording(word):
