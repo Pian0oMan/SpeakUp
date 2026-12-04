@@ -96,9 +96,28 @@ el("registerForm").onsubmit = async event => {
   enterApp(); // no profile yet, so this starts the welcome questions
 };
 
-el("logoutBtn").onclick = () => {
-  discardSession(); // no conversation recap when logging out
-  if (currentRoom) leaveRoom();
-  leaveChat();
-  sb.auth.signOut();
+el("logoutBtn").onclick = async () => {
+  el("logoutBtn").disabled = true; // greyed out while it's busy
+  try {
+    discardSession(); // no conversation recap when logging out
+    if (currentRoom) leaveRoom();
+    leaveChat();
+  } finally { // whatever happens above, still log out
+    await logOut();
+    el("logoutBtn").disabled = false;
+  }
 };
+
+// Supabase only logs out AFTER its server answers. If that request fails, is blocked (e.g. by
+// a browser extension) or never comes back, it would keep me logged in without saying so.
+// Then this device forgets the login by itself, and the page starts over.
+async function logOut() {
+  const tooSlow = new Promise(resolve => setTimeout(() => resolve({ error: "no answer" }), 3000));
+  const { error } = await Promise.race([sb.auth.signOut().catch(error => ({ error })), tooSlow]);
+  if (!error) return; // onAuthStateChange (above) shows the landing page
+  console.warn("Supabase couldn't log out, so the login was removed from this device:", error);
+  Object.keys(localStorage)
+    .filter(key => key.startsWith("sb-") && key.includes("-auth-token")) // where Supabase keeps the login
+    .forEach(key => localStorage.removeItem(key));
+  location.reload();
+}
