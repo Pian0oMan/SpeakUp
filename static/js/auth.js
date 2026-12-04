@@ -96,15 +96,33 @@ el("registerForm").onsubmit = async event => {
   enterApp(); // no profile yet, so this starts the welcome questions
 };
 
-el("logoutBtn").onclick = async () => {
-  el("logoutBtn").disabled = true; // greyed out while it's busy
+// "Log out" first asks if I'm sure
+el("logoutBtn").onclick = () => {
+  const call = currentRoom ? currentRoom.name : `your call with ${partnerName}`;
+  el("logoutText").textContent = isInCall()
+    ? `You're still in ${call}. Logging out ends it.`
+    : "You can log back in any time.";
+  el("logoutDialog").returnValue = "";
+  el("logoutDialog").showModal();
+};
+
+// The dialog closes by itself (method="dialog"): returnValue says which button it was.
+// I stay on the page I'm on until I'm logged out, then the landing page shows.
+el("logoutDialog").onclose = async () => {
+  if (el("logoutDialog").returnValue !== "logout") return;
+  const label = el("logoutBtn").lastElementChild;
+  el("logoutBtn").disabled = el("obLogout").disabled = true; // greyed out while it's busy
+  label.textContent = "Logging out...";
   try {
     discardSession(); // no conversation recap when logging out
-    if (currentRoom) leaveRoom();
-    leaveChat();
+    if (currentRoom) exitRoom();
+    endChat();
+    updateCallPill(); // the call is over: hide its bar
+    if (!el("studyView").hidden) leaveStudy();
   } finally { // whatever happens above, still log out
     await logOut();
-    el("logoutBtn").disabled = false;
+    el("logoutBtn").disabled = el("obLogout").disabled = false;
+    label.textContent = "Log out";
   }
 };
 

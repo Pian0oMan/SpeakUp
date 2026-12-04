@@ -197,13 +197,19 @@ socket.on("room_transcript", msg => {
   addTranscriptLine(transcripts.room, msg.from, msg.name, msg.text, msg.language, false);
 });
 
-function leaveRoom() {
+// Get out of the room, without changing the page
+function exitRoom() {
   socket.emit("leave_room");
   closeRoomPeers();
   clearTranscript(transcripts.room);
   stopMyMedia(); // mic off
   currentRoom = null;
   roomMembers = {};
+}
+
+// Leave the room and go back to the list of rooms
+function leaveRoom() {
+  exitRoom();
   openRooms();
   endSession(); // the recap of this room
 }

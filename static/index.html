@@ -946,6 +946,23 @@
     </form>
   </dialog>
 
+  <!-- ARE YOU SURE? Before logging out (auth.js) -->
+  <dialog id="logoutDialog" class="card confirm-dialog">
+    <form method="dialog">
+      <div class="confirm-top">
+        <div data-mascot="wave" data-size="64"></div>
+        <div>
+          <h3>Are you sure you want to log out?</h3>
+          <p id="logoutText" class="hint"></p>
+        </div>
+      </div>
+      <div class="dialog-buttons">
+        <button type="submit" value="cancel" class="ghost" autofocus>Stay</button>
+        <button type="submit" value="logout" class="danger">Log out</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- CUSTOMIZE A DECK (pop-up window): name, color, picture -->
   <dialog id="customizeDialog" class="card">
     <form id="customizeForm">

@@ -17,13 +17,18 @@ function findPartner() {
   endSession(); // clicked Next: the recap of the last chat shows while I wait
 }
 
-// Leave the chat (or the search) and go back to the menu
-function leaveChat() {
+// End the chat (or the search), without changing the page
+function endChat() {
   inChat = false;
   socket.emit("leave");
   hangUp();
   stopMyMedia(); // switch off camera + mic
   nextIcebreakerAt = 0;
+}
+
+// Leave the chat (or the search) and go back to the menu
+function leaveChat() {
+  endChat();
   openMenu();
   endSession(); // the recap of this chat (if there was one)
 }
