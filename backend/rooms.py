@@ -113,8 +113,8 @@ def enter_room(room, person):
     room["members"][sid] = person
     room_of[sid] = room["id"]
     join_room(f"room:{room['id']}", sid=sid)  # a Socket.IO "room" = a group we can send to at once
-    socketio.emit("room_joined", {"room": room_summary(room), "members": others,
-                                  "history": room["history"][-50:]}, to=sid)
+    # (The side chat is NOT sent along: everyone starts with an empty chat each time they join)
+    socketio.emit("room_joined", {"room": room_summary(room), "members": others}, to=sid)
     socketio.emit("room_member_joined", public_info(person), to=f"room:{room['id']}", skip_sid=sid)
     broadcast_rooms()
 
@@ -126,8 +126,10 @@ def exit_room(sid):
     room["members"].pop(sid, None)
     leave_room(f"room:{room['id']}", sid=sid)
     socketio.emit("room_member_left", sid, to=f"room:{room['id']}")
-    if not room["members"] and not room["permanent"]:
-        del rooms[room["id"]]  # the last person left a user-made room: it's gone
+    if not room["members"]:
+        room["history"].clear()  # nobody's left to report anyone, so the chat isn't needed anymore
+        if not room["permanent"]:
+            del rooms[room["id"]]  # the last person left a user-made room: it's gone
     broadcast_rooms()
 
 
@@ -153,7 +155,7 @@ def send_room_message(sid, text, voice=False, language=None):
         award_message_xp(person)
         return
     room["history"].append(msg)
-    del room["history"][:-50]  # keep only the last 50 messages
+    del room["history"][:-50]  # only kept for reports (safety.py), and only the last 50 messages
     socketio.emit("room_message", msg, to=f"room:{room['id']}")
     award_message_xp(person)
 

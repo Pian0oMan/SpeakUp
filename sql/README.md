@@ -29,3 +29,9 @@ or `library/english.txt`, run `python sql/library/build.py`, then run `15_level_
 
 Files 04 to 16 are safe to run again. If Supabase offers to "enable RLS" for you,
 run the file as written: every file already turns on Row Level Security itself.
+
+## Demo users (optional)
+
+`demo/add_demo_users.sql` adds 30 made-up people, for showing or testing the app before real
+people join. Every name ends in "(demo)", and nobody can log in as them. They appear in
+Discover → "People to meet". `demo/remove_demo_users.sql` takes them all out again.

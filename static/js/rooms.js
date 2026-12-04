@@ -126,7 +126,8 @@ socket.on("room_error", message => {
   showToast(message);
 });
 
-// I'm in! The server sends the room, who's already there, and the recent side chat.
+// I'm in! The server sends the room and who's already there.
+// The side chat always starts empty, also when I leave and come back.
 socket.on("room_joined", data => {
   if (el("createRoomDialog").open) el("createRoomDialog").close(); // I made this room
   closeRoomPeers();
@@ -136,7 +137,7 @@ socket.on("room_joined", data => {
   currentRoom = data.room;
   roomMembers = {};
   data.members.forEach(member => (roomMembers[member.sid] = { ...member, mic: false, caption: "" }));
-  roomMessages = data.history;
+  roomMessages = [];
 
   // "I'm speaking" choices for the transcript: the room's language, plus my two languages
   const speak = el("roomSpeakLang");
